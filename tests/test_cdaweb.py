@@ -196,21 +196,21 @@ class MagneticFetchTests(unittest.TestCase):
         self.assertEqual(df.index[0], self.start)
         self.assertEqual(str(df.index.tz), "UTC")
 
-    def test_nonmagnetic_fetch_and_cache_keep_existing_response_behavior(self):
+    def test_out_of_scope_plasma_keeps_legacy_response_behavior(self):
         raw = pd.DataFrame({"Np": [1.0, 2.0]},
                            index=pd.date_range("2026-09-01", periods=2, freq="64s"))
         self.client.get_variables.return_value = [{"Name": "Np"}]
         self.client.get_data.return_value = {"data": raw}
-        result = fetch_cdaweb_dataset("AC_H0_SWE", self.start, self.end, self.cache)
+        result = fetch_cdaweb_dataset("DSCOVR_H1_FC", self.start, self.end, self.cache)
         self.assertEqual(result.used_vars, {"NP": "Np"})
         self.assertEqual(result.df.columns.tolist(), ["Np"])
         self.assertEqual(str(result.df.index.tz), "UTC")
         self.client.get_data.assert_called_once_with(
-            "AC_H0_SWE", ["Np"], self.start.to_pydatetime().replace(tzinfo=None),
+            "DSCOVR_H1_FC", ["Np"], self.start.to_pydatetime().replace(tzinfo=None),
             self.end.to_pydatetime().replace(tzinfo=None), data_type="pandas",
         )
         self.client_class.reset_mock()
-        cached = fetch_cdaweb_dataset("AC_H0_SWE", self.start, self.end, self.cache)
+        cached = fetch_cdaweb_dataset("DSCOVR_H1_FC", self.start, self.end, self.cache)
         self.client_class.assert_not_called()
         pd.testing.assert_frame_equal(cached.df, result.df, check_freq=False)
 
@@ -225,7 +225,7 @@ class MagneticFetchTests(unittest.TestCase):
                 self.fetch(dataset, force=True)
                 self.client_class.assert_called_once()
 
-    def test_legacy_magnetic_cache_is_ignored_and_plasma_name_is_unchanged(self):
+    def test_legacy_magnetic_cache_is_ignored_and_unsupported_plasma_name_is_unchanged(self):
         stamp = "20260901T000000_20260901T000020"
         legacy = self.cache / f"WI_H0_MFI_{stamp}.parquet"
         pd.DataFrame({"old": [1]}, index=[self.start]).to_parquet(legacy)
@@ -233,8 +233,8 @@ class MagneticFetchTests(unittest.TestCase):
         self.assertNotIn("old", result.df)
         self.client.get_data.assert_called_once()
         self.assertTrue(legacy.exists())
-        self.assertEqual(_cache_path(self.cache, "AC_H0_SWE", self.start, self.end).name,
-                         f"AC_H0_SWE_{stamp}.parquet")
+        self.assertEqual(_cache_path(self.cache, "DSCOVR_H1_FC", self.start, self.end).name,
+                         f"DSCOVR_H1_FC_{stamp}.parquet")
 
     def test_missing_required_variables_raise(self):
         for name in ("Epoch3", "B3GSE", "B3F1"):

@@ -12,6 +12,7 @@ import pandas as pd
 from l1obs.config import DATASETS, SPACECRAFT_COLORS, default_paths
 from l1obs.fetch.cdaweb import fetch_cdaweb_dataset
 from l1obs.fetch.magnetic import fetch_magnetic_field
+from l1obs.fetch.variable_map import PLASMA_PRODUCTS
 from l1obs.io.save import save_hdf5
 # Retain the existing import interface for callers and tests.
 from l1obs.io.manifest import load_manifest as _load_constellation_manifest
@@ -81,23 +82,37 @@ def _run_timeseries(args: argparse.Namespace) -> int:
                 spec["plasma"], t0, t1, cachedir, force=args.force
             )
             plasma = result.df.copy()
-            for column in plasma.columns:
-                if plasma[column].dtype == "object":
-                    plasma = ensure_v_rtn(plasma, column, spacecraft)
-                    break
-            for candidate in ["Np", "N_p", "DENSITY", "proton_density", "N_P"]:
-                if candidate in plasma.columns:
-                    plasma[f"{spacecraft}_Np"] = pd.to_numeric(
-                        plasma[candidate], errors="coerce"
-                    )
-                    break
-            for candidate in ["Tp", "T_p", "TEMP", "proton_temperature", "T_P"]:
-                if candidate in plasma.columns:
-                    plasma[f"{spacecraft}_Tp"] = pd.to_numeric(
-                        plasma[candidate], errors="coerce"
-                    )
-                    break
-            frames.append(resample_to_1s(plasma.sort_index(), t0, t1))
+            if spec["plasma"] in PLASMA_PRODUCTS:
+                # This command is a legacy 1-second display/export. The fetcher
+                # and prepare_plasma.py retain the independent native product.
+                plasma = plasma.add_prefix(f"{spacecraft}_")
+                plasma[f"{spacecraft}_Np"] = result.df["np_cm3"]
+                plasma[f"{spacecraft}_Tp"] = result.df["tp_k"]
+                if PLASMA_PRODUCTS[spec["plasma"]].frame == "GSE":
+                    plasma[f"{spacecraft}_Vr"] = -result.df["vx_gse"]
+                    plasma[f"{spacecraft}_Vmag"] = result.df["v_mag"]
+                frames.append(resample_to_1s(plasma, t0, t1, preserve_nan_gaps=True))
+                # IMAP's Sun-frame vector is retained with explicit column names;
+                # it is not aliased as pseudo-RTN or overlaid in the GSE panel.
+            else:
+                # DSCOVR/SOHO retain their legacy retrieval path. Use the resolved
+                # source variable rather than assuming any object column is velocity.
+                velocity = result.used_vars.get("V_GSE")
+                if velocity is not None and velocity in plasma:
+                    plasma = ensure_v_rtn(plasma, velocity, spacecraft)
+                for candidate in ["Np", "N_p", "DENSITY", "proton_density", "N_P"]:
+                    if candidate in plasma.columns:
+                        plasma[f"{spacecraft}_Np"] = pd.to_numeric(
+                            plasma[candidate], errors="coerce"
+                        )
+                        break
+                for candidate in ["Tp", "T_p", "TEMP", "proton_temperature", "T_P"]:
+                    if candidate in plasma.columns:
+                        plasma[f"{spacecraft}_Tp"] = pd.to_numeric(
+                            plasma[candidate], errors="coerce"
+                        )
+                        break
+                frames.append(resample_to_1s(plasma.sort_index(), t0, t1))
 
         if not frames:
             continue

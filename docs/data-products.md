@@ -136,8 +136,9 @@ runs, independently per column. Invalid samples and surrounding gaps remain
 NaN, and endpoints are not extrapolated. The public processing call
 `l1obs.proc.resample.resample_to_1s(df, t0, t1, preserve_nan_gaps=True)` enables
 this policy on the interval `[t0, t1)`. Its default `preserve_nan_gaps=False`
-interpolates through NaNs and fills endpoints; the plasma CLI path uses that
-default.
+interpolates through NaNs and fills endpoints; only the out-of-scope legacy
+DSCOVR/SOHO plasma CLI paths retain that default. Wind/ACE/IMAP display outputs
+use `preserve_nan_gaps=True`; their native fetch/cache/preparation never resamples.
 
 SOLAR-1 and Aditya-L1 join the same pipeline with `SOLAR-1_` and `ADITYA-L1_`
 column prefixes.
@@ -145,10 +146,67 @@ IMAP uses `IMAP_` column prefixes. Its
 half-second samples remain available through direct fetching; the CLI's
 1-second output does not retain every native sample.
 
-Plasma data retain dataset-specific source columns, with selected prefixed
-columns added by the CLI when available. There is no universal normalized plasma
-product or standard temperature unit in the current implementation. See
-[Input and Output](io.md) for the plasma fetch limitation.
+## Native proton plasma
+
+The shared interface supports `WI_PM_3DP` (Wind), `AC_H0_SWE` (ACE) and
+`IMAP_SWAPI_L3A_PROTON-SW` (IMAP). Tables use a UTC `DatetimeIndex` named
+`time`, preserve native epochs and invalid rows, and represent invalid
+measurements as NaN. All fields are numeric; source units and conversion
+factors are retained in `df.attrs` and cache sidecars.
+
+| Column | Units | Meaning |
+| --- | --- | --- |
+| `np_cm3` | cm^-3 | Proton number density |
+| `vx_gse`, `vy_gse`, `vz_gse` | km/s | Source GSE vector, Wind/ACE only; NaN for IMAP |
+| `v_mag` | km/s | Norm of a complete primary velocity vector; IMAP Sun-relative RTN |
+| `tp_k` | K | Source proton temperature definition, as described below |
+| `tp_radial_k` | K | ACE radial tensor component, also exposed as `tp_k` |
+| `vr_rtn_sun`, `vt_rtn_sun`, `vn_rtn_sun` | km/s | IMAP primary Sun-frame RTN components |
+| `vr_rtn_sc`, `vt_rtn_sc`, `vn_rtn_sc` | km/s | IMAP optional spacecraft-frame RTN components |
+| `v_speed_source` | km/s | ACE optional independent archive `Vp` |
+| `v_speed_sun_source`, `v_speed_sc_source` | km/s | IMAP optional archive speeds, with different origins |
+
+`v_mag` is never filled from an incomplete vector or an independent scalar.
+Wind temperature is the source onboard moment temperature converted from eV
+with exact SI e/k_B; its attributes do not further specify a tensor definition.
+ACE `Tpr` is the radial (1,1) tensor component, **not isotropic**. IMAP temperature
+is a scalar fitted Maxwellian parameter, already in K.
+
+Source epoch conventions are preserved without time shifts: Wind centered spin
+intervals, ACE beginning of interval according to its Epoch CATDESC, IMAP
+centered windows decoded from TT2000 by cdasws/cdflib. No numeric CDF epochs are
+interpreted as Unix nanoseconds. Native cadences are about 3 s, 64 s and 60 s;
+source times are not rounded to those values.
+
+CDF FILLVAL and inclusive VALIDMIN/VALIDMAX are applied before unit conversion.
+Wind additionally requires `VALID=1` and `GAP=0`, retaining `source_valid` and
+`source_gap`. ACE has no advertised proton quality flag. IMAP retains raw
+`swp_flags`, `flag_bad_fit`, `flag_fit_error`, `flag_preliminary_mag`,
+`flag_predictive_ephemeris` and `flag_reserved_bits`. Bits 2/3 reject moments;
+bits 4/15 are retained with cautions. Reserved bits are retained with explicit
+warnings rather than given guessed meanings. Invalid/missing flags reject
+moments. NaN decoded flags mean unknown, not false.
+
+IMAP's Sun-frame RTN vector is not a GSE velocity and is not the same as its
+spacecraft-relative vector. No validated rotation plus velocity-origin
+correction was implemented; GSE components remain unavailable. Source GSE
+velocities for Wind/ACE receive no additional origin correction. Do not combine
+these vectors or `v_mag` with a shock propagation speed before establishing a
+common velocity origin and basis. Metadata records these distinctions in
+`coordinate_system`, `velocity_origin`, `velocity_components`,
+`v_mag_definition`, `temperature_definition` and `timestamp_convention`.
+
+Daily diagnostic plots use separate frame columns, preserve NaN breaks, and
+split lines at intervals greater than five nominal cadences. The preparation
+manifest distinguishes missing observation epochs from gaps between valid
+quality-screened samples. It also records per-field ranges and valid fractions;
+plausibility is never used to silently repair data.
+
+See [Input and Output](io.md#native-proton-plasma-moments) for reproduction and
+[the source audit](audits/plasma_wind_ace_imap.md) for versions, exact attributes
+and the absent April 2026 ACE coverage. The magnetic/position manifest and
+shock-analysis loader remain unchanged. DSCOVR/SOHO plasma retains its legacy,
+unnormalized behavior outside this interface.
 
 ## Six-spacecraft comparison alignment
 

@@ -8,8 +8,9 @@ import pandas as pd
 from cdasws import CdasWs
 from cdasws.datarepresentation import DataRepresentation
 
-from .variable_map import VAR_CANDIDATES, DATASET_LOGICAL_VARS, MAGNETIC_PRODUCTS
+from .variable_map import VAR_CANDIDATES, DATASET_LOGICAL_VARS, MAGNETIC_PRODUCTS, PLASMA_PRODUCTS
 from .models import FetchResult
+from .plasma import utc_interval, _fetch_plasma, load_plasma_cache, save_plasma_cache
 
 import logging
 log = logging.getLogger("l1obs.fetch.cdaweb")
@@ -26,6 +27,8 @@ def _pick_var(available: List[str], candidates: List[str]) -> Optional[str]:
 def _resolve_vars(cdas: CdasWs, dataset_id: str) -> Dict[str, str]:
     if dataset_id in MAGNETIC_PRODUCTS:
         return MAGNETIC_PRODUCTS[dataset_id].variables()
+    if dataset_id in PLASMA_PRODUCTS:
+        return PLASMA_PRODUCTS[dataset_id].variables()
     # returns mapping logical_name -> actual variable name in dataset
     avail = cdas.get_variables(dataset_id)
     # cdasws returns list of dicts sometimes; normalize to names
@@ -52,6 +55,11 @@ def _resolve_vars(cdas: CdasWs, dataset_id: str) -> Dict[str, str]:
 def _cache_path(cache_dir: Path, dataset_id: str, start: pd.Timestamp, end: pd.Timestamp) -> Path:
     stamp = f"{start.strftime('%Y%m%dT%H%M%S')}_{end.strftime('%Y%m%dT%H%M%S')}"
     version = "_mag_v1" if dataset_id in MAGNETIC_PRODUCTS else ""
+    if dataset_id in PLASMA_PRODUCTS:
+        version = "_plasma_v1"
+        # Plasma requests can resolve subsecond native epochs. Avoid cache-key
+        # collisions for intervals that differ only below whole seconds.
+        stamp += f"_{start.value}_{end.value}"
     return cache_dir / f"{dataset_id}{version}_{stamp}.parquet"
 
 
@@ -129,7 +137,21 @@ def fetch_cdaweb_dataset(
 ) -> FetchResult:
     """Fetch native samples; magnetic products use a UTC time index and
     bx_gse, by_gse, bz_gse, b_mag columns in nT, with invalid values as NaN.
+
+    Registered plasma products use plasma_v1 columns and scientific metadata;
+    unsupported DSCOVR/SOHO plasma paths retain their legacy behavior.
     """
+    cache_dir = Path(cache_dir)
+    if dataset_id in PLASMA_PRODUCTS:
+        start, end = utc_interval(start, end)
+        cpath = _cache_path(cache_dir, dataset_id, start, end)
+        cached = None if force else load_plasma_cache(cpath, dataset_id)
+        if cached is not None:
+            return cached
+        result = _fetch_plasma(CdasWs(), dataset_id, start, end)
+        save_plasma_cache(result, cpath)
+        return result
+
     cache_dir.mkdir(parents=True, exist_ok=True)
     cpath = _cache_path(cache_dir, dataset_id, start, end)
 
