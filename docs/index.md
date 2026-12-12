@@ -11,15 +11,17 @@ observations for analysis. The Python package and command-line tool are named
 | --- | --- | --- |
 | SSCWeb ephemerides and common-time configurations | Wind, ACE, DSCOVR, Aditya-L1, IMAP, SOLAR-1 | Python retrieval and configuration plotting; `l1obs positions` |
 | Native-cadence GSE magnetic-field data | Wind, ACE, DSCOVR, IMAP, SOLAR-1, Aditya-L1 | Shared magnetic retrieval: CDAWeb, NOAA/NCEI, and local PRADAN Level-2 files |
-| Configured plasma datasets | ACE, Wind, DSCOVR, SOHO | Legacy CDAWeb fetch path and hourly timeseries command |
+| Native proton plasma moments | Wind, ACE, IMAP | Shared CDAWeb retrieval, native Parquet preparation and frame-separated diagnostic plots |
+| Legacy plasma paths | DSCOVR, SOHO | Unnormalized retrieval; current-client limitations remain |
 
 Aditya-L1 reads already-downloaded ISRO/ISSDC PRADAN Level-2 MAG files; automated
 PRADAN authentication and downloading are not implemented.
 
 Configured spacecraft do not guarantee archive coverage for a particular date.
-Plasma retrieval currently expects a legacy CDAWeb response format; the complete
-hourly timeseries command can fail with current clients. Use direct magnetic
-retrieval for magnetic-only work. See [Input and Output](io.md) for these limits
+ACE H0 plasma currently ends in July 2024; April 2026 has Wind and IMAP plasma,
+with explicit IMAP fit-quality gaps and no derived GSE velocity. The complete
+hourly timeseries command still depends on legacy DSCOVR/SOHO paths. Use native
+preparation or direct magnetic retrieval for those respective products. See [Input and Output](io.md) for these limits
 and export requirements.
 
 ## Using L1O

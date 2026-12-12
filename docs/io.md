@@ -126,10 +126,63 @@ result = fetch_cdaweb_dataset(
 print(result.df.head())
 ```
 
-Configured plasma datasets are `AC_H0_SWE`, `WI_PM_3DP`, `DSCOVR_H1_FC`, and
-`SOHO_CELIAS-PM_30S`. Their fetch path expects the legacy pandas-dictionary
-response, whereas current CDAWeb clients return a status/data tuple. That path
-can fail; there is no common normalized plasma fetch schema to rely on.
+### Native proton plasma moments
+
+`l1obs.fetch.plasma.fetch_plasma_moments(spacecraft, start, end, cache_dir, force=False)`
+returns `FetchResult` for **WIND, ACE, IMAP**, using the same CDAWeb client and
+XARRAY status/data convention as the magnetic reader. Direct
+`fetch_cdaweb_dataset` calls for their registered product IDs use the same
+normalized path. No interpolation or resampling occurs; UTC timestamps named
+`time` and samples on `[start, end)` are retained at native cadence.
+
+```python
+from l1obs.fetch.plasma import fetch_plasma_moments
+
+result = fetch_plasma_moments(
+    "WIND", pd.Timestamp("2026-04-01T10:45:00Z"),
+    pd.Timestamp("2026-04-01T12:15:00Z"), Path("cache"),
+)
+print(result.df.head())
+print(result.df.attrs["units"])
+print(result.df.attrs["temperature_definition"])
+```
+
+Columns and scientific definitions are in [Data Products](data-products.md#native-proton-plasma).
+The `_plasma_v1` cache uses separate Parquet and JSON files, with a SHA256 check
+and exact request epochs. Older unnormalized plasma caches are ignored. Metadata
+includes source parents, versions, units, quality policy, epoch conventions,
+frames and velocity origins. `force=True` refreshes the pair. Requests without
+an explicit timezone are interpreted as UTC.
+
+Prepare daily inputs and 10:45–12:15 UTC native diagnostic PNG/PDF figures:
+
+```bash
+python scripts/prepare_plasma.py --date 2026-04-01 \
+  --spacecraft WIND ACE IMAP --cachedir cache \
+  --outdir cache/constellation/2026-04-01 -v
+```
+
+Successful missions produce `wind_plasma.parquet`, `ace_plasma.parquet`, or
+`imap_plasma.parquet`, each with a JSON sidecar. `plasma_inputs.json` records
+availability, provenance, units, physical ranges, valid fractions, and gaps.
+`plasma_comparison.png` and `.pdf` separate Wind/ACE GSE components from IMAP
+Sun-relative RTN components. The command returns 1 if any requested mission is
+unavailable, retaining successful products and partial plots. Use `--no-plot`
+for tables only or `--plot-start`/`--plot-end` for different UTC times.
+`--crossings FILE` accepts an optional JSON object mapping mission names to
+proposed UTC crossing timestamps; markers are drawn unchanged. No crossings
+are inferred or edited.
+
+**April 1 archive limitation:** the audited ACE `AC_H0_SWE` inventory ends on
+July 9, 2024; the April 2026 request returns HTTP 404. Consequently the example
+currently writes Wind and IMAP tables, marks ACE unavailable, and exits 1.
+It does not create a fabricated ACE file. IMAP has fit-quality gaps around the
+shock and its GSE velocity columns remain NaN. See the
+[product audit](audits/plasma_wind_ace_imap.md) for live evidence and definitions.
+
+DSCOVR `DSCOVR_H1_FC` and SOHO `SOHO_CELIAS-PM_30S` remain on the older,
+unnormalized pandas-dictionary retrieval path and may fail with current CDAWeb
+clients. They are outside the new native plasma interface.
 
 ## Configuration plot output
 
@@ -209,8 +262,10 @@ l1obs timeseries --start 2026-09-01T00:15:00Z --cachedir cache --outdir output
 
 On success, this example writes `output/L1_Observatory_20260901_00UT.h5` and
 `output/L1_Observatory_20260901_00UT_timeseries.png`. The command resamples to
-1 second. It currently depends on the legacy plasma fetch path and PyTables,
-so successful execution is not guaranteed with the default installation.
+1 second, so use the native preparation script above for scientific input tables.
+Wind/ACE/IMAP use normalized plasma; DSCOVR/SOHO still use legacy retrieval.
+The command also needs PyTables and all configured products to be available;
+successful execution is not guaranteed with the default installation.
 There is no magnetic-only CLI option; use the Python fetch call above.
 
 Both commands support `-v`/`--verbose`, `-vv`, and `--help`.

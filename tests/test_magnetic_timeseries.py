@@ -71,7 +71,7 @@ class MagneticTimeseriesTests(unittest.TestCase):
                     "DSCOVR": {"mag": "DSCOVR_H0_MAG"},
                     "IMAP": {"mag": "IMAP_MAG_L2_NORM-GSE"},
                     "SOLAR-1": {"mag": "sci_mag-l3_solar1", "mag_provider": "ncei"}}
-        plasma = pd.DataFrame({"Np": [1, 4]}, index=[self.start, self.times[-1]])
+        plasma = pd.DataFrame({"np_cm3": [1, 4], "tp_k": [10000, 20000], "vx_gse": [-400, -410], "v_mag": [400, 410]}, index=[self.start, self.times[-1]])
         imap = self.frame.copy()
         imap.index = pd.date_range(self.start, periods=5, freq="500ms", name="time")
 
@@ -97,7 +97,7 @@ class MagneticTimeseriesTests(unittest.TestCase):
                 self.assertEqual(merged[f"{mission}_Bmag"].iloc[0], 20)
                 self.assertTrue(merged[f"{mission}_Bmag"].iloc[4:9].isna().all())
                 self.assertTrue(merged[f"{mission}_Bmag"].iloc[13:].isna().all())
-            self.assertFalse(merged.WIND_Np.isna().any())
+            self.assertTrue(merged.WIND_Np.iloc[13:].isna().all())
             self.assertEqual(merged.WIND_Np.iloc[6], 2.5)
             self.assertEqual(merged.IMAP_Bmag.iloc[0], 20)
             self.assertTrue(np.isnan(merged.IMAP_Bmag.iloc[1]))

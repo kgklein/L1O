@@ -25,6 +25,52 @@ MAGNETIC_PRODUCTS = {
     "IMAP_MAG_L2_NORM-GSE": MagneticProduct("epoch", "b_gse", "magnitude", 0.5, "quality_flags"),
 }
 
+
+@dataclass(frozen=True)
+class PlasmaProduct:
+    """Audited CDAWeb proton moments; no candidate-name resolution."""
+
+    time: str
+    density: str
+    vector: str
+    temperature: str
+    cadence_seconds: float
+    frame: str
+    origin: str
+    temperature_definition: str
+    timestamp_convention: str
+    quality: tuple[str, ...] = ()
+    # (normalized output, archive variable); these are optional on response.
+    optional: tuple[tuple[str, str], ...] = ()
+
+    def variables(self) -> dict[str, str]:
+        return {"time": self.time, "density": self.density, "velocity": self.vector,
+                "temperature": self.temperature,
+                **{name: name for name in self.quality}, **dict(self.optional)}
+
+
+PLASMA_PRODUCTS = {
+    "WI_PM_3DP": PlasmaProduct(
+        "Epoch", "P_DENS", "P_VELS", "P_TEMP", 3, "GSE",
+        "source GSE velocity; no additional velocity-origin correction applied",
+        "onboard proton moment temperature; source does not further specify tensor definition",
+        "center of spin interval", ("VALID", "GAP")),
+    "AC_H0_SWE": PlasmaProduct(
+        "Epoch", "Np", "V_GSE", "Tpr", 64, "GSE",
+        "source GSE velocity; no additional velocity-origin correction applied",
+        "radial (1,1) component of proton temperature tensor; not isotropic",
+        "beginning of interval (source Epoch CATDESC); no shift applied",
+        optional=(("v_speed_source", "Vp"),)),
+    "IMAP_SWAPI_L3A_PROTON-SW": PlasmaProduct(
+        "epoch", "proton_sw_density", "proton_sw_velocity_rtn_sun",
+        "proton_sw_temperature", 60, "RTN", "Sun",
+        "scalar proton temperature from forward-modeled Maxwellian fit",
+        "center of window; TT2000 decoded to UTC by cdasws/cdflib", ("swp_flags",),
+        (("v_speed_sun_source", "proton_sw_speed_sun"),
+         ("v_speed_sc_source", "proton_sw_speed"),
+         ("velocity_rtn_sc", "proton_sw_velocity_rtn"))),
+}
+
 # Candidate names (ordered by preference). We will pick the first that exists.
 # If none exist, we raise an error that prints available variables.
 
@@ -52,8 +98,8 @@ VAR_CANDIDATES = {
 }
 
 # Per dataset, what "logical variables" we want.
-# Magnetic datasets use the exact product specifications above; plasma
-# datasets retain candidate-based resolution.
+# Registered magnetic/plasma products use exact specifications above.
+# Only out-of-scope legacy plasma datasets retain candidate-based resolution.
 DATASET_LOGICAL_VARS = {
     # ACE
     "AC_H3_MFI": ["B_GSE", "B_MAG"],

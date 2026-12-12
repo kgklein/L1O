@@ -52,9 +52,10 @@ DATASETS = {
         "mag":    "DSCOVR_H0_MAG",  # 1-sec
         "plasma": "DSCOVR_H1_FC",   # 1-min
     },
-    # IMAP (magnetic field only)
+    # IMAP magnetic field and native Sun-frame RTN proton moments
     "IMAP": {
         "mag": "IMAP_MAG_L2_NORM-GSE",  # 0.5-sec
+        "plasma": "IMAP_SWAPI_L3A_PROTON-SW",  # native Sun-frame RTN, 60-sec
     },
     "SOLAR-1": {
         "mag": "sci_mag-l3_solar1",  # science-quality, 1-sec
