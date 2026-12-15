@@ -74,9 +74,14 @@ def prepare_day(day, spacecraft, cachedir, outdir, force=False):
             save_plasma_cache(result, path)
             frames[mission] = result.df
             entry.update(status="available", path=path.name, metadata=path.with_suffix(".json").name,
+                         cadence_seconds=PLASMA_PRODUCTS[dataset].cadence_seconds,
                          units=result.df.attrs["units"], coordinate_system=result.df.attrs["coordinate_system"],
                          velocity_origin=result.df.attrs["velocity_origin"],
                          source_metadata=result.df.attrs["source_metadata"], summary=summarize(result.df))
+            if mission == "DSCOVR":
+                entry["summary"]["flag_counts"] = {
+                    k: int(result.df[k].eq(1).sum()) for k in result.df if k.endswith("_flag")}
+                entry["summary"]["fill_records"] = int(result.df.source_missing.sum())
             log.info("%s: %d native samples, %s through %s", mission, len(result.df), result.df.index[0], result.df.index[-1])
         except Exception as exc:
             entry.update(status="unavailable", error=str(exc))

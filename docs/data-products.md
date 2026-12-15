@@ -148,7 +148,7 @@ half-second samples remain available through direct fetching; the CLI's
 
 ## Native proton plasma
 
-The shared interface supports `WI_PM_3DP` (Wind), `AC_H0_SWE` (ACE) and
+The shared interface supports [DSCOVR FC](audits/plasma_dscovr.md), `WI_PM_3DP` (Wind), `AC_H0_SWE` (ACE) and
 `IMAP_SWAPI_L3A_PROTON-SW` (IMAP). Tables use a UTC `DatetimeIndex` named
 `time`, preserve native epochs and invalid rows, and represent invalid
 measurements as NaN. All fields are numeric; source units and conversion
@@ -157,16 +157,18 @@ factors are retained in `df.attrs` and cache sidecars.
 | Column | Units | Meaning |
 | --- | --- | --- |
 | `np_cm3` | cm^-3 | Proton number density |
-| `vx_gse`, `vy_gse`, `vz_gse` | km/s | Source GSE vector, Wind/ACE only; NaN for IMAP |
+| `vx_gse`, `vy_gse`, `vz_gse` | km/s | Source GSE vector, Wind/ACE/DSCOVR; NaN for IMAP |
 | `v_mag` | km/s | Norm of a complete primary velocity vector; IMAP Sun-relative RTN |
 | `tp_k` | K | Source proton temperature definition, as described below |
 | `tp_radial_k` | K | ACE radial tensor component, also exposed as `tp_k` |
 | `vr_rtn_sun`, `vt_rtn_sun`, `vn_rtn_sun` | km/s | IMAP primary Sun-frame RTN components |
 | `vr_rtn_sc`, `vt_rtn_sc`, `vn_rtn_sc` | km/s | IMAP optional spacecraft-frame RTN components |
-| `v_speed_source` | km/s | ACE optional independent archive `Vp` |
+| `v_speed_source` | km/s | ACE archive `Vp` or DSCOVR `proton_speed` |
 | `v_speed_sun_source`, `v_speed_sc_source` | km/s | IMAP optional archive speeds, with different origins |
 
 `v_mag` is never filled from an incomplete vector or an independent scalar.
+DSCOVR uses 20 s averages on April 1, 2026. The scalar bad flags reject all
+densities and temperatures that day. See the [FC audit](audits/plasma_dscovr.md).
 Wind temperature is the source onboard moment temperature converted from eV
 with exact SI e/k_B; its attributes do not further specify a tensor definition.
 ACE `Tpr` is the radial (1,1) tensor component, **not isotropic**. IMAP temperature
@@ -190,14 +192,14 @@ moments. NaN decoded flags mean unknown, not false.
 IMAP's Sun-frame RTN vector is not a GSE velocity and is not the same as its
 spacecraft-relative vector. No validated rotation plus velocity-origin
 correction was implemented; GSE components remain unavailable. Source GSE
-velocities for Wind/ACE receive no additional origin correction. Do not combine
+velocities for Wind/ACE/DSCOVR receive no additional origin correction. Do not combine
 these vectors or `v_mag` with a shock propagation speed before establishing a
 common velocity origin and basis. Metadata records these distinctions in
 `coordinate_system`, `velocity_origin`, `velocity_components`,
 `v_mag_definition`, `temperature_definition` and `timestamp_convention`.
 
 Daily diagnostic plots use separate frame columns, preserve NaN breaks, and
-split lines at intervals greater than five nominal cadences. The preparation
+split lines at intervals greater than five nominal cadences (1.5 for DSCOVR). The preparation
 manifest distinguishes missing observation epochs from gaps between valid
 quality-screened samples. It also records per-field ranges and valid fractions;
 plausibility is never used to silently repair data.
@@ -205,7 +207,7 @@ plausibility is never used to silently repair data.
 See [Input and Output](io.md#native-proton-plasma-moments) for reproduction and
 [the source audit](audits/plasma_wind_ace_imap.md) for versions, exact attributes
 and the absent April 2026 ACE coverage. The magnetic/position manifest and
-shock-analysis loader remain unchanged. DSCOVR/SOHO plasma retains its legacy,
+shock-analysis loader remain unchanged. The hourly DSCOVR/SOHO path retains its legacy,
 unnormalized behavior outside this interface.
 
 ## Six-spacecraft comparison alignment
