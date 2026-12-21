@@ -1,4 +1,4 @@
-"""Native proton moments, normalized from the shared CDAWeb client.
+"""Native proton moments, normalized from CDAWeb and NCEI.
 
 GSE is deliberately unavailable for IMAP. RTN rotation alone cannot turn a
 Sun-relative velocity into an Earth-relative shock-frame comparison.
@@ -22,7 +22,7 @@ from .variable_map import PLASMA_PRODUCTS
 log = logging.getLogger(__name__)
 EV_TO_K = 1.602176634e-19 / 1.380649e-23  # exact SI e/k_B
 PLASMA_MISSIONS = {"WIND": "WI_PM_3DP", "ACE": "AC_H0_SWE",
-                  "IMAP": "IMAP_SWAPI_L3A_PROTON-SW"}
+                  "IMAP": "IMAP_SWAPI_L3A_PROTON-SW", "DSCOVR": "f3s_dscovr"}
 IMAP_BITS = {2: "bad_fit", 3: "fit_error", 4: "preliminary_mag", 15: "predictive_ephemeris"}
 
 
@@ -49,8 +49,12 @@ def fetch_plasma_moments(spacecraft: str, start: pd.Timestamp, end: pd.Timestamp
     from .cdaweb import fetch_cdaweb_dataset
     name = spacecraft.strip().upper()
     if name not in PLASMA_MISSIONS:
-        raise ValueError(f"Native plasma support is limited to WIND, ACE, IMAP; got {spacecraft!r}")
-    return fetch_cdaweb_dataset(PLASMA_MISSIONS[name], start, end, Path(cache_dir), force=force)
+        raise ValueError(f"Native plasma support is limited to WIND, ACE, IMAP, DSCOVR; got {spacecraft!r}")
+    dataset = PLASMA_MISSIONS[name]
+    if PLASMA_PRODUCTS[dataset].provider == "NCEI":
+        from .dscovr import fetch_fc
+        return fetch_fc(start, end, Path(cache_dir), force)
+    return fetch_cdaweb_dataset(dataset, start, end, Path(cache_dir), force=force)
 
 
 def json_metadata(value):
@@ -78,7 +82,7 @@ def _factor(variable, kind):
                     "1/cm^3": 1., "n/cc": 1., "m^-3": 1e-6, "m-3": 1e-6,
                     "1/m^3": 1e-6, "#/m^3": 1e-6},
         "velocity": {"km/s": 1., "km/sec": 1., "kms^-1": 1., "m/s": 1e-3},
-        "temperature": {"k": 1., "kelvin": 1., "ev": EV_TO_K},
+        "temperature": {"k": 1., "kelvin": 1., "degreesk": 1., "ev": EV_TO_K},
     }
     if units not in factors[kind]:
         raise ValueError(f"{variable.name}: missing or unsupported {kind} units {units!r}")

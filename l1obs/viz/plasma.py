@@ -25,7 +25,8 @@ def plot_plasma_comparison(frames: dict, start, end, output: Path, crossings: di
         if frame.attrs.get("coordinate_system") != spec.frame or (mission == "IMAP" and frame.attrs.get("velocity_origin") != "Sun"):
             raise ValueError(f"{mission}: diagnostic requires verified {spec.frame} metadata")
     fig, axes = plt.subplots(6, 2, sharex=True, figsize=(15, 14), squeeze=False)
-    axes[0, 0].set_title("Wind / ACE: source GSE velocity (no origin correction)")
+    group = "Wind / ACE / DSCOVR" if "DSCOVR" in frames else "Wind / ACE"
+    axes[0, 0].set_title(f"{group}: source GSE velocity (no origin correction)")
     axes[0, 1].set_title("IMAP: Sun-frame RTN velocity — GSE unavailable")
     rows = [["np_cm3", "vx_gse", "vy_gse", "vz_gse", "v_mag", "tp_k"],
             ["np_cm3", "vr_rtn_sun", "vt_rtn_sun", "vn_rtn_sun", "v_mag", "tp_k"]]
@@ -33,7 +34,9 @@ def plot_plasma_comparison(frames: dict, start, end, output: Path, crossings: di
                "Vz GSE (km/s)", "|V GSE| (km/s)", "Tp (K); ACE radial (1,1)"],
               ["Proton density (cm$^{-3}$)", "VR Sun RTN (km/s)", "VT Sun RTN (km/s)",
                "VN Sun RTN (km/s)", "|V Sun RTN| (km/s)", "Scalar fitted Tp (K)"]]
-    for mission in ("WIND", "ACE", "IMAP"):
+    for mission in PLASMA_MISSIONS:
+        if mission == "DSCOVR" and mission not in frames:
+            continue
         col = int(mission == "IMAP")
         if mission not in frames:
             axes[0, col].text(0.02, 0.92 if mission != "ACE" else 0.82,
@@ -43,7 +46,11 @@ def plot_plasma_comparison(frames: dict, start, end, output: Path, crossings: di
         spec = PLASMA_PRODUCTS[PLASMA_MISSIONS[mission]]
         window = frame.loc[(frame.index >= start) & (frame.index <= end)]
         for row, field in enumerate(rows[col]):
-            for i, indices in enumerate(gap_segments(window, spec.cadence_seconds)):
+            if mission == "DSCOVR" and not window[field].count():
+                axes[row, col].text(.02, .05, "DSCOVR unavailable after screening",
+                                    transform=axes[row, col].transAxes, color=SPACECRAFT_COLORS[mission],
+                                    bbox=dict(facecolor="white", edgecolor="none", alpha=.9))
+            for i, indices in enumerate(gap_segments(window, spec.cadence_seconds, 1.5 if mission == "DSCOVR" else 5)):
                 axes[row, col].plot(window.index[indices], window[field].iloc[indices],
                                     color=SPACECRAFT_COLORS[mission], linewidth=0.9,
                                     marker=".", markersize=2,
@@ -67,7 +74,7 @@ def plot_plasma_comparison(frames: dict, start, end, output: Path, crossings: di
         axes[-1, col].set_xlabel("Time (UTC)")
     fig.suptitle(f"Native proton moments | {start.date()} | frames and origins kept separate\n"
                  "ACE temperature is radial; Wind source moment temperature; IMAP scalar fit. "
-                 "Lines break at >5 nominal cadences and invalid samples.", fontsize=11)
+                 "Lines break at invalid samples and gaps (>5 cadences, >1.5 for DSCOVR).", fontsize=11)
     fig.tight_layout(rect=(0, 0, 1, .95))
     output = Path(output)
     output.parent.mkdir(parents=True, exist_ok=True)

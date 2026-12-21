@@ -142,6 +142,8 @@ def fetch_cdaweb_dataset(
     unsupported DSCOVR/SOHO plasma paths retain their legacy behavior.
     """
     cache_dir = Path(cache_dir)
+    if dataset_id in PLASMA_PRODUCTS and PLASMA_PRODUCTS[dataset_id].provider != "CDAWeb":
+        raise ValueError(f"{dataset_id} requires fetch_plasma_moments via NCEI")
     if dataset_id in PLASMA_PRODUCTS:
         start, end = utc_interval(start, end)
         cpath = _cache_path(cache_dir, dataset_id, start, end)

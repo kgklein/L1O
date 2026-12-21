@@ -75,7 +75,7 @@ class PlasmaTests(unittest.TestCase):
         self.client.get_variables.assert_not_called()
 
     def test_native_index_component_order_and_no_interpolation(self):
-        for mission in PLASMA_MISSIONS:
+        for mission in ("WIND", "ACE", "IMAP"):
             with self.subTest(mission=mission):
                 d = self.fixture(mission)
                 spec = PLASMA_PRODUCTS[PLASMA_MISSIONS[mission]]
@@ -188,7 +188,7 @@ class PlasmaTests(unittest.TestCase):
         self.assertIn('source caution',r.df.attrs['warnings'])
 
     def test_missing_required_and_optional_products(self):
-        for mission in PLASMA_MISSIONS:
+        for mission in ("WIND", "ACE", "IMAP"):
             spec=PLASMA_PRODUCTS[PLASMA_MISSIONS[mission]]
             for name in [spec.time,spec.density,spec.vector,spec.temperature,*spec.quality]:
                 with self.subTest(mission=mission,name=name), self.assertRaisesRegex(RuntimeError,'Missing required'):
@@ -217,7 +217,7 @@ class PlasmaTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError,'component labels'): self.fetch(data=d)
 
     def test_cache_namespace_provenance_and_force(self):
-        for mission in PLASMA_MISSIONS:
+        for mission in ("WIND", "ACE", "IMAP"):
             r=self.fetch(mission)
             self.client_type.reset_mock()
             cached=fetch_plasma_moments(mission,self.start,self.end,self.cache)
@@ -273,7 +273,7 @@ class PlasmaTests(unittest.TestCase):
         self.assertEqual(legacy.read_text(),'legacy')
 
     def test_unsupported_missions_do_not_claim_support(self):
-        for mission in ['DSCOVR','SOHO','unknown']:
+        for mission in ['SOHO','unknown']:
             with self.assertRaisesRegex(ValueError,'limited'): fetch_plasma_moments(mission,self.start,self.end,self.cache)
 
     def test_prepare_partial_availability_manifest_native_storage(self):

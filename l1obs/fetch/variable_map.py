@@ -28,11 +28,11 @@ MAGNETIC_PRODUCTS = {
 
 @dataclass(frozen=True)
 class PlasmaProduct:
-    """Audited CDAWeb proton moments; no candidate-name resolution."""
+    """Audited native proton moments; no candidate-name resolution."""
 
     time: str
     density: str
-    vector: str
+    vector: str | tuple[str, str, str]
     temperature: str
     cadence_seconds: float
     frame: str
@@ -43,13 +43,30 @@ class PlasmaProduct:
     # (normalized output, archive variable); these are optional on response.
     optional: tuple[tuple[str, str], ...] = ()
 
+    provider: str = "CDAWeb"
+
     def variables(self) -> dict[str, str]:
-        return {"time": self.time, "density": self.density, "velocity": self.vector,
+        velocity = ({"velocity": self.vector} if isinstance(self.vector, str) else
+                    dict(zip(("vx_gse", "vy_gse", "vz_gse"), self.vector)))
+        return {"time": self.time, "density": self.density, **velocity,
                 "temperature": self.temperature,
                 **{name: name for name in self.quality}, **dict(self.optional)}
 
 
 PLASMA_PRODUCTS = {
+    "f3s_dscovr": PlasmaProduct(
+        "time", "proton_density", ("proton_vx_gse", "proton_vy_gse", "proton_vz_gse"),
+        "proton_temperature", 20, "GSE",
+        "source GSE; velocity origin and spacecraft motion correction unverified",
+        "20 s average of proton peak temperatures; tensor interpretation unspecified",
+        "UTC Unix milliseconds; placement within 20 s accumulation unverified",
+        ("sample_count", "overall_quality", "fill_flag", "reduced_proton_quality_flag",
+         "bad_proton_speed_flag", "bad_proton_density_flag", "bad_proton_temperature_flag",
+         "bad_proton_vx_gse_flag", "bad_proton_vy_gse_flag", "bad_proton_vz_gse_flag",
+         "maneuver_flag", "calibration_mode_flag", "proton_peak_loss_flag",
+         "proton_peak_unresolved_flag", "proton_out_of_range_high_flag",
+         "proton_out_of_range_low_flag", "proton_out_of_range_unknown_flag"),
+        (("v_speed_source", "proton_speed"),), provider="NCEI"),
     "WI_PM_3DP": PlasmaProduct(
         "Epoch", "P_DENS", "P_VELS", "P_TEMP", 3, "GSE",
         "source GSE velocity; no additional velocity-origin correction applied",

@@ -129,9 +129,9 @@ print(result.df.head())
 ### Native proton plasma moments
 
 `l1obs.fetch.plasma.fetch_plasma_moments(spacecraft, start, end, cache_dir, force=False)`
-returns `FetchResult` for **WIND, ACE, IMAP**, using the same CDAWeb client and
+returns `FetchResult` for **DSCOVR** through NOAA/NCEI and for **WIND, ACE, IMAP** using the same CDAWeb client and
 XARRAY status/data convention as the magnetic reader. Direct
-`fetch_cdaweb_dataset` calls for their registered product IDs use the same
+`fetch_cdaweb_dataset` calls for the three CDAWeb missions’ registered product IDs use the same
 normalized path. No interpolation or resampling occurs; UTC timestamps named
 `time` and samples on `[start, end)` are retained at native cadence.
 
@@ -162,10 +162,10 @@ python scripts/prepare_plasma.py --date 2026-04-01 \
   --outdir cache/constellation/2026-04-01 -v
 ```
 
-Successful missions produce `wind_plasma.parquet`, `ace_plasma.parquet`, or
+Successful missions produce `wind_plasma.parquet`, `dscovr_plasma.parquet`, `ace_plasma.parquet`, or
 `imap_plasma.parquet`, each with a JSON sidecar. `plasma_inputs.json` records
 availability, provenance, units, physical ranges, valid fractions, and gaps.
-`plasma_comparison.png` and `.pdf` separate Wind/ACE GSE components from IMAP
+`plasma_comparison.png` and `.pdf` separate Wind/ACE/DSCOVR GSE components from IMAP
 Sun-relative RTN components. The command returns 1 if any requested mission is
 unavailable, retaining successful products and partial plots. Use `--no-plot`
 for tables only or `--plot-start`/`--plot-end` for different UTC times.
@@ -180,7 +180,55 @@ It does not create a fabricated ACE file. IMAP has fit-quality gaps around the
 shock and its GSE velocity columns remain NaN. See the
 [product audit](audits/plasma_wind_ace_imap.md) for live evidence and definitions.
 
-DSCOVR `DSCOVR_H1_FC` and SOHO `SOHO_CELIAS-PM_30S` remain on the older,
+### DSCOVR and event coverage
+
+Use `fetch_plasma_moments("DSCOVR", start, end, cache_dir)` for
+[NOAA FC Level 2](audits/plasma_dscovr.md). The portal query selects the
+latest unique operational public processing timestamp per requested UTC day.
+Raw daily files with SHA256 checks and normalized interval pairs live in
+`cache_dir/ncei/f3s_dscovr/`. A compatible interval hit is offline.
+Use `force=True` to discover remote revisions and refresh both layers.
+Missing days raise an error. Available files can have zero approved scalars.
+
+```bash
+python scripts/prepare_plasma.py --date 2026-04-01 --spacecraft WIND DSCOVR IMAP \
+  --cachedir cache --outdir cache/constellation/2026-04-01 --no-plot
+python scripts/plasma_coverage.py examples/events/20260401_shock.json \
+  --mag-cache cache/coverage_magnetic --relative
+```
+
+The coverage command reads the neighboring `plasma_inputs.json` or an explicit
+`--plasma PATH`. Omit `--mag-cache` to use the event's existing constellation
+manifest. Supplying it allows magnetic retrieval for just the requested members
+via the mission fetchers, without ephemerides. Use `--spacecraft WIND DSCOVR`
+to omit IMAP. Accepted manual arrivals take precedence. Unaccepted selections
+and detector proposals are provisional. No event or timing output is edited.
+
+`--minutes 2 5 10` sets candidate durations. Windows are half open, before
+and after the crossing respectively. Each near edge defaults to 30 s away,
+at least half the reported ramp duration. Supply `--offsets FILE` containing
+e.g. `{"DSCOVR": {"before_s": 60, "after_s": 90}}` for asymmetric placement.
+Use offsets allowing for the full averaging support and uncertain bin phase.
+
+The analysis function `l1obs.analysis.shocks.plasma_coverage.assess` takes
+arrival records and normalized frames. Its `Criteria` defaults require four
+valid records, 75% of returned rows valid, first-to-last support of at least
+65% of duration, and no internal spacing or uncovered edge exceeding three
+nominal cadences. These screening choices address sparse samples, clustered
+support and gaps independently of physical variability. The span includes
+internal holes, which are tested separately. A pair requires both sides at
+the same duration. Usability concerns sampling only. RTN remains contextual,
+and source GSE origins require confirmation before physical interpretation.
+
+The event's `plasma_coverage/` directory receives JSON provenance and support,
+window and descriptive-state CSVs, and point-only quality and comparison
+PNG/PDF figures. Shading shows five minutes when requested, otherwise the
+first duration. Relative time affects only the optional extra figure. The
+velocity rows use complete native vectors for every component statistic.
+Standard deviation uses the sample denominator and MAD is unscaled.
+Times and nearest signed offsets refer to the original observation labels.
+
+The hourly CLI's DSCOVR `DSCOVR_H1_FC` and SOHO `SOHO_CELIAS-PM_30S` remain on the older,
 unnormalized pandas-dictionary retrieval path and may fail with current CDAWeb
 clients. They are outside the new native plasma interface.
 

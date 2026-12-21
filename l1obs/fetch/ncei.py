@@ -1,4 +1,4 @@
-"""NOAA/NCEI Space Weather Portal daily science-quality magnetic products."""
+"""NOAA/NCEI Space Weather Portal daily products."""
 from __future__ import annotations
 
 import json
@@ -30,11 +30,12 @@ def _utc(value) -> pd.Timestamp:
     return value.tz_localize("UTC") if value.tzinfo is None else value.tz_convert("UTC")
 
 
-def _discover(start: pd.Timestamp, end: pd.Timestamp) -> list[dict]:
+def _discover(start: pd.Timestamp, end: pd.Timestamp, *, product=PRODUCT, satellite="SOLAR-1") -> list[dict]:
+    fc = product == "f3s_dscovr"
     selected, missing = [], []
     for day in pd.date_range(start.normalize(), (end - pd.Timedelta(nanoseconds=1)).normalize(), freq="D"):
         next_day = day + pd.Timedelta(days=1)
-        query = urlencode({"prod": PRODUCT, "sat": "SOLAR-1",
+        query = urlencode({"prod": product, "sat": satellite,
                            "start_time": day.strftime("%Y-%m-%dT%H:%M:%SZ"),
                            "end_time": next_day.strftime("%Y-%m-%dT%H:%M:%SZ"),
                            "limit": 1000})
@@ -42,25 +43,33 @@ def _discover(start: pd.Timestamp, end: pd.Timestamp) -> list[dict]:
             payload = json.load(response)
         if (not isinstance(payload, dict) or not isinstance(payload.get("status"), dict)
                 or payload["status"].get("code") != 200 or not isinstance(payload.get("data"), list)):
-            raise RuntimeError(f"[{PRODUCT}] Unsuccessful or malformed NOAA /files response")
+            raise RuntimeError(f"[{product}] Unsuccessful or malformed NOAA /files response")
         if len(payload["data"]) >= 1000:
-            raise RuntimeError(f"[{PRODUCT}] NOAA discovery limit reached for {day.date()}")
+            raise RuntimeError(f"[{product}] NOAA discovery limit reached for {day.date()}")
         candidates = []
         for entry in payload["data"]:
             if not isinstance(entry, dict):
-                raise RuntimeError(f"[{PRODUCT}] Malformed NOAA file metadata")
-            if entry.get("product") != PRODUCT or entry.get("satellite") != "SOLAR-1":
+                raise RuntimeError(f"[{product}] Malformed NOAA file metadata")
+            if entry.get("product") != product or entry.get("satellite") != satellite:
                 continue
             try:
                 first, last = _utc(entry["time_coverage_start"]), _utc(entry["time_coverage_end"])
                 link = entry["file_link"]
                 identifier = entry["id"]
             except (KeyError, TypeError, ValueError) as error:
-                raise RuntimeError(f"[{PRODUCT}] Malformed NOAA file metadata") from error
-            if not isinstance(link, str) or not urlparse(link).path.endswith(".nc"):
+                raise RuntimeError(f"[{product}] Malformed NOAA file metadata") from error
+            if not isinstance(link, str) or not urlparse(link).path.endswith((".nc", ".nc.gz") if fc else ".nc"):
                 continue
+            if fc:
+                # SWPC daily coverage ends at the last inclusive UTC second.
+                if (entry.get("instrument") != "FC" or first != day
+                        or last != next_day - pd.Timedelta(seconds=1)
+                        or Path(urlparse(link).path).name != identifier
+                        or not re.fullmatch(rf"oe_f3s_dscovr_s{day:%Y%m%d}000000_e{day:%Y%m%d}235959_p[0-9]{{14}}_pub[.]nc([.]gz)?", identifier)):
+                    continue
+                last = next_day
             if last <= first:
-                raise RuntimeError(f"[{PRODUCT}] Invalid file coverage for {identifier}")
+                raise RuntimeError(f"[{product}] Invalid file coverage for {identifier}")
             if first >= min(end, next_day) or last <= max(start, day):
                 continue
             # A selected daily product must cover this day's requested portion.
@@ -71,18 +80,19 @@ def _discover(start: pd.Timestamp, end: pd.Timestamp) -> list[dict]:
             missing.append(str(day.date()))
             continue
         if len(candidates) > 1:
-            revisions = [re.search(r"_p(\d{8}T\d{6}Z)(?:_|\.)", c["id"]) for c in candidates]
+            pattern = r"_p([0-9]{14})_" if fc else r"_p(\d{8}T\d{6}Z)(?:_|\.)"
+            revisions = [re.search(pattern, c["id"]) for c in candidates]
             if any(match is None for match in revisions):
-                raise RuntimeError(f"[{PRODUCT}] Ambiguous file revisions for {day.date()}")
+                raise RuntimeError(f"[{product}] Ambiguous file revisions for {day.date()}")
             stamps = [match.group(1) for match in revisions]
             latest = max(stamps)
             candidates = [c for c, stamp in zip(candidates, stamps) if stamp == latest]
             if len(candidates) != 1:
-                raise RuntimeError(f"[{PRODUCT}] Ambiguous file revisions for {day.date()}")
+                raise RuntimeError(f"[{product}] Ambiguous file revisions for {day.date()}")
         if candidates[0] not in selected:
             selected.append(candidates[0])
     if missing:
-        raise RuntimeError(f"[{PRODUCT}] No daily file for requested days: {', '.join(missing)}")
+        raise RuntimeError(f"[{product}] No daily file for requested days: {', '.join(missing)}")
     return selected
 
 

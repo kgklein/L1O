@@ -15,6 +15,7 @@ nav:
   - Data Products: data-products.md
   - Shock Timing: shock-timing.md
   - Plasma Product Audit: audits/plasma_wind_ace_imap.md
+  - DSCOVR Faraday Cup Audit: audits/plasma_dscovr.md
 
 markdown_extensions:
   - tables
